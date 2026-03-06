@@ -8,7 +8,11 @@ router = APIRouter(prefix="/api/sprites", tags=["sprites"])
 
 @router.post("/generate", response_model=SpriteGenerateResponse)
 async def generate(request: SpriteGenerateRequest):
-    image_ids = await generate_sprites(request.description, request.count)
+    image_ids = await generate_sprites(
+        request.description,
+        request.count,
+        image_size=request.image_size,
+    )
     if not image_ids:
         raise HTTPException(status_code=502, detail="Failed to generate any sprites")
     return SpriteGenerateResponse(

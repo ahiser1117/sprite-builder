@@ -34,6 +34,13 @@ export function useAnimationPlayer(frames: AnimationFrame[]) {
 
     const img = imagesRef.current.get(frame.sprite.id);
     if (img && img.complete) {
+      // Resize canvas to match image dimensions on first draw
+      if (img.naturalWidth && img.naturalHeight) {
+        if (canvas.width !== img.naturalWidth || canvas.height !== img.naturalHeight) {
+          canvas.width = img.naturalWidth;
+          canvas.height = img.naturalHeight;
+        }
+      }
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);

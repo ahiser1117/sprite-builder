@@ -7,7 +7,7 @@ from PIL import Image
 
 from app.config import settings
 from app.services.image_store import get_image_bytes, save_image
-from app.services.prompts import animation_frame_prompt, sprite_generation_prompt
+from app.services.prompts import animation_strip_prompt, sprite_generation_prompt
 
 _client: genai.Client | None = None
 _semaphore = asyncio.Semaphore(settings.max_concurrent_requests)
@@ -26,7 +26,6 @@ def _extract_png(response) -> bytes | None:
     for part in response.candidates[0].content.parts:
         if part.inline_data and part.inline_data.mime_type.startswith("image/"):
             raw = part.inline_data.data
-            # Convert to PNG with transparency
             img = Image.open(BytesIO(raw))
             buf = BytesIO()
             img.save(buf, format="PNG")
@@ -34,7 +33,11 @@ def _extract_png(response) -> bytes | None:
     return None
 
 
-async def _generate_one(prompt: str, image_parts: list | None = None) -> bytes | None:
+async def _generate_one(
+    prompt: str,
+    image_parts: list | None = None,
+    image_size: str = "1K",
+) -> bytes | None:
     async with _semaphore:
         contents = []
         if image_parts:
@@ -48,14 +51,22 @@ async def _generate_one(prompt: str, image_parts: list | None = None) -> bytes |
             contents=contents,
             config=types.GenerateContentConfig(
                 response_modalities=["image", "text"],
+                image_config=types.ImageConfig(
+                    aspect_ratio="4:1",
+                    image_size=image_size,
+                ),
             ),
         )
         return _extract_png(response)
 
 
-async def generate_sprites(description: str, count: int) -> list[str]:
+async def generate_sprites(
+    description: str,
+    count: int,
+    image_size: str = "1K",
+) -> list[str]:
     prompt = sprite_generation_prompt(description)
-    tasks = [_generate_one(prompt) for _ in range(count)]
+    tasks = [_generate_one(prompt, image_size=image_size) for _ in range(count)]
     results = await asyncio.gather(*tasks, return_exceptions=True)
 
     image_ids = []
@@ -65,27 +76,35 @@ async def generate_sprites(description: str, count: int) -> list[str]:
     return image_ids
 
 
-async def generate_animation_frame(
+async def generate_animation_strip(
     base_sprite_id: str,
     previous_frame_ids: list[str],
     action: str,
-    frame_number: int,
-    total_frames: int,
+    strip_number: int,
     variant_count: int,
+    image_size: str = "1K",
 ) -> list[str]:
-    prompt = animation_frame_prompt(action, frame_number, total_frames)
+    prompt = animation_strip_prompt(action, strip_number)
 
-    # Build image context
     image_parts = []
-    all_ids = [base_sprite_id] + previous_frame_ids
-    for img_id in all_ids:
+    # Base sprite sheet as primary context
+    base_data = get_image_bytes(base_sprite_id)
+    if base_data:
+        image_parts.append(
+            types.Part.from_bytes(data=base_data, mime_type="image/png")
+        )
+    # Previous confirmed frames as continuation context
+    for img_id in previous_frame_ids:
         data = get_image_bytes(img_id)
         if data:
             image_parts.append(
                 types.Part.from_bytes(data=data, mime_type="image/png")
             )
 
-    tasks = [_generate_one(prompt, image_parts) for _ in range(variant_count)]
+    tasks = [
+        _generate_one(prompt, image_parts, image_size=image_size)
+        for _ in range(variant_count)
+    ]
     results = await asyncio.gather(*tasks, return_exceptions=True)
 
     image_ids = []

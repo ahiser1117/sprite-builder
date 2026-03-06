@@ -7,13 +7,17 @@ export interface SpriteGenerateResponse {
   sprites: SpriteInfo[];
 }
 
-export interface AnimationFrameResponse {
+export interface AnimationStripResponse {
   variants: SpriteInfo[];
 }
 
-export type AppPhase = 'generate' | 'animate' | 'preview';
+export interface SliceResponse {
+  frames: SpriteInfo[];
+}
 
 export interface AnimationFrame {
   sprite: SpriteInfo;
   frameNumber: number;
 }
+
+export type ImageSize = '512px' | '1K' | '2K' | '4K';
